@@ -12,7 +12,7 @@ ticks, legends and console output.
 
 Expected directory layout:
 
-    M20_visual_updated.py
+    Z20_visual.py
     functions_2.py
     opt_spline20_variant2/
         best_knots.csv
@@ -85,7 +85,7 @@ plt.rcParams.update(
         "font.size": 12,
         "axes.titlesize": 13,
         "axes.labelsize": 13,
-        "legend.fontsize": 11.0,
+        "legend.fontsize": 14.0,
         "xtick.labelsize": 11,
         "ytick.labelsize": 11,
         "mathtext.fontset": "stix",
@@ -630,7 +630,7 @@ def main():
     ax_profile.set_ylabel(r"$\sigma$")
     ax_profile.set_title("а) Начальные профили давления")
     ax_profile.grid(True, ls=":", alpha=0.75)
-    ax_profile.legend(loc="upper right", fontsize=11.0)
+    ax_profile.legend(loc="upper right", fontsize=14.0)
     apply_decimal_comma(ax_profile)
 
     # Panel (b): piston velocities and a synchronized relative scale.
@@ -667,7 +667,7 @@ def main():
         f"($u_0={decimal_math(u0, 4)}$)"
     )
     ax_velocity.grid(True, ls=":", alpha=0.75)
-    ax_velocity.legend(loc="lower right", fontsize=11.0)
+    ax_velocity.legend(loc="lower right", fontsize=14.0)
     apply_decimal_comma(ax_velocity)
     ax_relative.yaxis.set_major_formatter(COMMA_FORMATTER)
 
