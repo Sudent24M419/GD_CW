@@ -4,7 +4,7 @@ animate_waves.py — GIF-анимация эволюции профилей ρ(�
 (μ = 10, ξ₁ = 0.1, σ₁ = 9.1, σ₂ = 0.1 — параметры статьи).
 
 Газодинамический расчёт выполняется функциями из актуального
-test_fig3_fig4_updated.py до достижения поршнем координаты ξ_p = 4.
+test_fig3_fig4.py до достижения поршнем координаты ξ_p = 4.
 
 Выходы:
   step_c_results/pressure_evolution.gif   — анимация (2 панели: ρ и p)
@@ -15,7 +15,7 @@ import numpy as np
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
-import test_fig3_fig4_updated as simulation
+import test_fig3_fig4 as simulation
 from functions_2 import load_style
 
 load_style('sciart.mplstyle')
