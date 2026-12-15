@@ -1,0 +1,63 @@
+{
+  "problem_interpretation": "discrete optimization at fixed N",
+  "gamma": 1.4,
+  "mu": 10.0,
+  "N": 500,
+  "CFL": 0.5,
+  "xi_initial": 1.0,
+  "xi_exit": 4.0,
+  "time_safety_limit": 8.0,
+  "sigma_max_list": [
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    7.0,
+    8.0,
+    9.0,
+    10.0,
+    11.0,
+    12.0,
+    13.0,
+    14.0,
+    15.0
+  ],
+  "th_variables": [
+    "xi_c",
+    "log10_delta"
+  ],
+  "xi_c_bounds": [
+    0.005,
+    0.95
+  ],
+  "delta_bounds": [
+    0.0001,
+    0.5
+  ],
+  "log10_delta_bounds": [
+    -4.0,
+    -0.3010299956639812
+  ],
+  "th_coarse_xi_count": 7,
+  "th_coarse_delta_count": 8,
+  "th_multistart_count": 3,
+  "th_optimizer": "multistart Nelder-Mead after coarse grid",
+  "step_variable": "xi_s",
+  "step_coarse_count": 31,
+  "step_optimizer": "coarse global scan and bounded local refinement",
+  "profile_normalization": "analytic continuous integral",
+  "cell_initialization": "exact finite-volume cell averages",
+  "pressure_limit": "continuous maximum equals sigma_max",
+  "exit_interpolation": "functions_2.interpolate_state_at_position",
+  "workers": 4,
+  "kernel_path": "C:\\Users\\Denis\\Desktop\\Газовая динамика\\Курсовая\\18.10 курсовая\\Cursach\\functions_2.py",
+  "kernel_sha256": "c6e2a5a2109693fa2a5ae5eb2c242937623e439f73fe6f61fe7ed62a62857f87",
+  "expected_kernel_sha256": "c6e2a5a2109693fa2a5ae5eb2c242937623e439f73fe6f61fe7ed62a62857f87",
+  "python": "3.12.3 (tags/v3.12.3:f6650f9, Apr  9 2024, 14:05:25) [MSC v.1938 64 bit (AMD64)]",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "numpy": "2.5.4",
+  "scipy": "1.18.1",
+  "pandas": "3.1.0",
+  "matplotlib": "3.11.2"
+}

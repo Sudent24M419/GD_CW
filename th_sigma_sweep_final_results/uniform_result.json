@@ -1,0 +1,10 @@
+{
+  "status": "reached_exit",
+  "u_exit": 0.7228595541194139,
+  "tau_exit": 5.5326554778018675,
+  "steps": 3591,
+  "theta_exit": 0.39037242119116505,
+  "profile": "uniform",
+  "sigma_cell_mean": 1.0,
+  "kernel_sha256": "c6e2a5a2109693fa2a5ae5eb2c242937623e439f73fe6f61fe7ed62a62857f87"
+}
