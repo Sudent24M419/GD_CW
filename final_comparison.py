@@ -18,7 +18,7 @@
 
 Ожидаемая структура каталогов:
 
-    final_comparison_grid_convergence.py
+    final_comparison.py
     functions_2.py
     opt_spline20_variant2/
         best_knots.csv
