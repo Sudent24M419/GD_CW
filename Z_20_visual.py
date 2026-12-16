@@ -1,25 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Updated visualization for Figure 7.
-
-Compared profiles:
-  1. uniform pressure, sigma = 1;
-  2. the optimized step profile from the final sigma sweep at sigma_max = 10;
-  3. the best 20-knot PCHIP profile from the new CMA-ES calculation.
-
-All three direct calculations use the current functions_2.py kernel and the
-same universal interpolation at xi_p = 4.  Decimal commas are used in plot
-ticks, legends and console output.
+"""Updated visualization for Figure 6.
 
 Expected directory layout:
 
-    Z_20_visual.py
+    Z20_visual.py
     functions_2.py
     opt_spline20_variant2/
         best_knots.csv
         best_summary.json
-    th_sigma_sweep_final_results/
-        config.json
-        step_summary.csv
 
 Run:
     python Z_20_visual.py
@@ -68,10 +56,6 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SEARCH_DIR = SCRIPT_DIR / "opt_spline20_variant2"
 BEST_KNOTS_CSV = SEARCH_DIR / "best_knots.csv"
 BEST_SUMMARY_JSON = SEARCH_DIR / "best_summary.json"
-SWEEP_DIR = SCRIPT_DIR / "th_sigma_sweep_final_results"
-SWEEP_CONFIG_JSON = SWEEP_DIR / "config.json"
-STEP_SUMMARY_CSV = SWEEP_DIR / "step_summary.csv"
-
 OUT_DIR = SCRIPT_DIR / "figure7_updated"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -185,8 +169,33 @@ def load_spline_profile():
         raise ValueError(f"Expected 20 knots, found {len(knots)}")
 
     xi_knots = knots["xi_k"].to_numpy(dtype=float)
+    sigma_knots = knots["sigma_k_normalized"].to_numpy(dtype=float)
     log_parameters = knots["x_k_log10_p_raw"].to_numpy(dtype=float)
     raw_knots = 10.0 ** log_parameters
+
+    # Ступень согласуем со сплайном так же, как в M20_visual_updated:
+    # переход ставится в середину интервала между соседними узлами
+    # с наибольшим абсолютным перепадом нормированного давления.
+    knot_jumps = np.abs(np.diff(sigma_knots))
+    largest_jump_left_index = int(np.argmax(knot_jumps))
+    largest_jump_right_index = largest_jump_left_index + 1
+    step_xi_s = float(
+        0.5
+        * (
+            xi_knots[largest_jump_left_index]
+            + xi_knots[largest_jump_right_index]
+        )
+    )
+    step_transition = {
+        "left_k": int(knots.iloc[largest_jump_left_index]["k"]),
+        "right_k": int(knots.iloc[largest_jump_right_index]["k"]),
+        "xi_left": float(xi_knots[largest_jump_left_index]),
+        "xi_right": float(xi_knots[largest_jump_right_index]),
+        "sigma_left": float(sigma_knots[largest_jump_left_index]),
+        "sigma_right": float(sigma_knots[largest_jump_right_index]),
+        "jump": float(knot_jumps[largest_jump_left_index]),
+        "xi_s": step_xi_s,
+    }
 
     xi_centers = (np.arange(N, dtype=float) + 0.5) / N
     interpolator = PchipInterpolator(xi_knots, raw_knots, extrapolate=True)
@@ -212,109 +221,7 @@ def load_spline_profile():
     if not np.isclose(np.mean(sigma_cells), 1.0, rtol=0.0, atol=2.0e-12):
         raise RuntimeError("Spline profile is not normalized")
 
-    return xi_centers, sigma_cells, summary, current_kernel_hash
-
-
-def _csv_boolean(value):
-    """Преобразует логическое значение из CSV в bool."""
-    if isinstance(value, (bool, np.bool_)):
-        return bool(value)
-    return str(value).strip().lower() in {"true", "1", "yes"}
-
-
-def load_optimized_step(current_kernel_hash):
-    """Загружает оптимальную ступень при sigma_max = 10 из свипа."""
-    if not SWEEP_CONFIG_JSON.exists():
-        raise FileNotFoundError(f"Missing {SWEEP_CONFIG_JSON}")
-    if not STEP_SUMMARY_CSV.exists():
-        raise FileNotFoundError(f"Missing {STEP_SUMMARY_CSV}")
-
-    with SWEEP_CONFIG_JSON.open("r", encoding="utf-8") as stream:
-        sweep_config = json.load(stream)
-
-    expected_configuration = {
-        "gamma": GAMMA,
-        "mu": MU,
-        "N": N,
-        "CFL": CFL,
-        "xi_initial": XI_INITIAL,
-        "xi_exit": XI_EXIT,
-    }
-    for name, expected_value in expected_configuration.items():
-        actual_value = float(sweep_config[name])
-        if not np.isclose(
-            actual_value,
-            float(expected_value),
-            rtol=0.0,
-            atol=1.0e-14,
-        ):
-            raise RuntimeError(
-                f"Sweep parameter {name}={actual_value} differs from "
-                f"Figure 7 value {expected_value}."
-            )
-
-    if sweep_config["kernel_sha256"] != current_kernel_hash:
-        raise RuntimeError(
-            "The step sweep used another functions_2.py kernel.\n"
-            f"Expected SHA256: {sweep_config['kernel_sha256']}\n"
-            f"Current  SHA256: {current_kernel_hash}"
-        )
-    if sweep_config.get("step_variable") != "xi_s":
-        raise RuntimeError("The sweep did not optimize the expected xi_s variable.")
-    if sweep_config.get("profile_normalization") != "analytic continuous integral":
-        raise RuntimeError("Unexpected step-profile normalization in sweep config.")
-
-    table = pd.read_csv(STEP_SUMMARY_CSV)
-    required_columns = {
-        "sigma_max",
-        "xi_s",
-        "sigma_low",
-        "u_exit",
-        "tau_exit",
-        "steps",
-        "status",
-        "optimizer_success_any",
-        "at_xi_s_lower_bound",
-        "at_xi_s_upper_bound",
-    }
-    missing_columns = required_columns.difference(table.columns)
-    if missing_columns:
-        raise ValueError(
-            f"Missing columns in step_summary.csv: {sorted(missing_columns)}"
-        )
-
-    selected = table[
-        np.isclose(
-            table["sigma_max"].to_numpy(dtype=float),
-            STEP_SIGMA_MAX,
-            rtol=0.0,
-            atol=1.0e-12,
-        )
-    ]
-    if len(selected) != 1:
-        raise RuntimeError(
-            f"Expected one step result at sigma_max={STEP_SIGMA_MAX:g}, "
-            f"found {len(selected)}."
-        )
-
-    row = selected.iloc[0]
-    if str(row["status"]).strip().lower() != "ok":
-        raise RuntimeError(f"Step optimization status is {row['status']!r}.")
-    if not _csv_boolean(row["optimizer_success_any"]):
-        raise RuntimeError("The step optimizer did not report success.")
-    if _csv_boolean(row["at_xi_s_lower_bound"]) or _csv_boolean(
-        row["at_xi_s_upper_bound"]
-    ):
-        raise RuntimeError("The optimized step lies on a search boundary.")
-
-    return {
-        "xi_s": float(row["xi_s"]),
-        "sigma_low": float(row["sigma_low"]),
-        "u_exit": float(row["u_exit"]),
-        "tau_exit": float(row["tau_exit"]),
-        "steps": int(row["steps"]),
-        "source": str(STEP_SUMMARY_CSV),
-    }
+    return xi_centers, sigma_cells, summary, current_kernel_hash, step_transition
 
 
 def make_step_profile(xi_s, n_cells=N):
@@ -464,39 +371,20 @@ def main():
             "Use the updated kernel from the final Test 1."
         )
 
-    xi_centers, sigma_spline, search_summary, kernel_hash = (
-        load_spline_profile()
-    )
-    optimized_step = load_optimized_step(kernel_hash)
-    step_xi_s = optimized_step["xi_s"]
+    (
+        xi_centers,
+        sigma_spline,
+        search_summary,
+        kernel_hash,
+        step_transition,
+    ) = load_spline_profile()
+    step_xi_s = step_transition["xi_s"]
     sigma_step, sigma_step_min = make_step_profile(step_xi_s, N)
-    if not np.isclose(
-        sigma_step_min,
-        optimized_step["sigma_low"],
-        rtol=0.0,
-        atol=2.0e-12,
-    ):
-        raise RuntimeError(
-            "Reconstructed step sigma_min does not match step_summary.csv."
-        )
     sigma_uniform = np.ones(N, dtype=float)
 
     result_uniform = run_profile(sigma_uniform, "uniform")
     result_step = run_profile(sigma_step, "step")
     result_spline = run_profile(sigma_spline, "spline20")
-
-    # Контрольный пересчёт ступени должен воспроизводить результат свипа.
-    if not np.isclose(
-        result_step["u_exit"],
-        optimized_step["u_exit"],
-        rtol=1.0e-12,
-        atol=1.0e-12,
-    ):
-        raise RuntimeError(
-            "Step visualization run does not reproduce the final sweep: "
-            f"expected {optimized_step['u_exit']:.17g}, "
-            f"got {result_step['u_exit']:.17g}"
-        )
 
     # Recalculation of the saved best profile must reproduce the search result.
     expected_u = float(search_summary["result"]["best_u_exit_verified"])
@@ -532,10 +420,13 @@ def main():
             "sigma_max": float(np.max(sigma_step)),
             "sigma_mean": float(np.mean(sigma_step)),
             "xi_s": step_xi_s,
-            "optimization_source": optimized_step["source"],
-            "sweep_u_exit": optimized_step["u_exit"],
-            "sweep_tau_exit": optimized_step["tau_exit"],
-            "sweep_steps": optimized_step["steps"],
+            "transition_left_k": step_transition["left_k"],
+            "transition_right_k": step_transition["right_k"],
+            "transition_xi_left": step_transition["xi_left"],
+            "transition_xi_right": step_transition["xi_right"],
+            "transition_sigma_left": step_transition["sigma_left"],
+            "transition_sigma_right": step_transition["sigma_right"],
+            "transition_jump": step_transition["jump"],
             "kernel_sha256": kernel_hash,
         },
         {
@@ -581,7 +472,14 @@ def main():
         f"xi_s={decimal_comma(step_xi_s, 8)}, "
         f"sigma_min={decimal_comma(sigma_step_min, 8)}"
     )
-    print(f"Параметры ступени загружены из: {optimized_step['source']}")
+    print(
+        "Интервал максимального перепада сплайна: "
+        f"узлы k={step_transition['left_k']} и "
+        f"k={step_transition['right_k']}; "
+        f"xi=[{decimal_comma(step_transition['xi_left'], 8)}; "
+        f"{decimal_comma(step_transition['xi_right'], 8)}]; "
+        f"|Delta sigma|={decimal_comma(step_transition['jump'], 8)}"
+    )
     print(f"SHA-256 ядра: {kernel_hash}")
     print("=" * 94)
 
