@@ -12,7 +12,7 @@ ticks, legends and console output.
 
 Expected directory layout:
 
-    Z20_visual.py
+    Z_20_visual.py
     functions_2.py
     opt_spline20_variant2/
         best_knots.csv
@@ -22,7 +22,7 @@ Expected directory layout:
         step_summary.csv
 
 Run:
-    python M20_visual_updated.py
+    python Z_20_visual.py
 """
 
 from __future__ import annotations
