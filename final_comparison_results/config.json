@@ -1,0 +1,39 @@
+{
+  "gamma": 1.4,
+  "mu": 10.0,
+  "CFL": 0.5,
+  "xi_exit": 4.0,
+  "time_limit": 8.0,
+  "grids": [
+    500,
+    1000,
+    2000
+  ],
+  "sigma_max": 10.0,
+  "empirical_th": {
+    "xi_c_formula": "0.9250928008610432 / sigma_max",
+    "xi_c": 0.09250928008610432,
+    "delta_formula": "0.002 + 0.039 / 4 ** (sigma_max - 3)",
+    "delta": 0.00200238037109375
+  },
+  "step_optimized": {
+    "xi_s": 0.09407962589520673,
+    "sigma_low": 0.06535203616149628
+  },
+  "short_receiver": {
+    "xi_initial": 0.1,
+    "sigma": 10.0,
+    "travel": 3.9
+  },
+  "main_receiver": {
+    "xi_initial": 1.0,
+    "travel": 3.0
+  },
+  "normalization": "one continuous pressure integral; exact finite-volume cell averages for every N",
+  "spline_reconstruction": "fixed raw CMA-ES knots; PCHIP; exact continuous integral; exact cell averages",
+  "exit_interpolation": "functions_2.interpolate_state_at_position",
+  "kernel_path": "C:\\Users\\Denis\\Desktop\\Газовая динамика\\Курсовая\\18.10 курсовая\\Cursach\\functions_2.py",
+  "kernel_sha256": "c6e2a5a2109693fa2a5ae5eb2c242937623e439f73fe6f61fe7ed62a62857f87",
+  "source_spline_knots": "C:\\Users\\Denis\\Desktop\\Газовая динамика\\Курсовая\\18.10 курсовая\\Cursach\\opt_spline20_variant2\\best_knots.csv",
+  "source_step_summary": "C:\\Users\\Denis\\Desktop\\Газовая динамика\\Курсовая\\18.10 курсовая\\Cursach\\th_sigma_sweep_final_results\\step_summary.csv"
+}
