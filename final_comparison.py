@@ -7,10 +7,11 @@
 
 Сравниваемые варианты:
   1. равномерный профиль при xi_p,0 = 1;
-  2. эмпирический профиль th при sigma_max = 10;
-  3. оптимизированный 20-узловой PCHIP-сплайн;
-  4. оптимизированная ступень из итогового свипа при sigma_max = 10;
-  5. равномерный профиль sigma = 10 в коротком ресивере xi_p,0 = 0,1.
+  2. оптимизированный профиль th из итогового свипа при sigma_max = 10;
+  3. эмпирический профиль th при sigma_max = 10;
+  4. оптимизированный 20-узловой PCHIP-сплайн;
+  5. оптимизированная ступень из итогового свипа при sigma_max = 10;
+  6. равномерный профиль sigma = 10 в коротком ресивере xi_p,0 = 0,1.
 
 По умолчанию используются сетки N = 500, 1000, 2000. После каждого
 расчёта таблица результатов обновляется атомарно, поэтому прерванный
@@ -26,6 +27,7 @@
     th_sigma_sweep_final_results/
         config.json
         step_summary.csv
+        th_summary.csv
 
 Запуск:
 
@@ -71,8 +73,8 @@ SIGMA_MAX = 10.0
 
 DEFAULT_GRIDS = (500, 1000, 2000)
 
-# Эмпирические зависимости, зафиксированные по перебору профилей в диапазоне [2, 15].
-XI_C_COEFFICIENT = 0.9250928008610432
+# Эмпирические зависимости, используемые в диапазоне 3 <= sigma_max <= 15.
+XI_C_COEFFICIENT = 0.921899660172
 DELTA_FLOOR = 0.002
 DELTA_AMPLITUDE = 0.039
 DELTA_DECAY_BASE = 4.0
@@ -85,10 +87,12 @@ BEST_SUMMARY_JSON = SPLINE_DIR / "best_summary.json"
 SWEEP_DIR = SCRIPT_DIR / "th_sigma_sweep_final_results"
 SWEEP_CONFIG_JSON = SWEEP_DIR / "config.json"
 STEP_SUMMARY_CSV = SWEEP_DIR / "step_summary.csv"
+TH_SUMMARY_CSV = SWEEP_DIR / "th_summary.csv"
 
 
 PROFILE_ORDER = (
     "uniform",
+    "th_optimized",
     "th_empirical",
     "spline20",
     "step_optimized",
@@ -97,6 +101,7 @@ PROFILE_ORDER = (
 
 PROFILE_LABELS = {
     "uniform": "Равномерный профиль",
+    "th_optimized": r"Оптимизированный профиль $\operatorname{th}$",
     "th_empirical": r"Эмпирический профиль $\operatorname{th}$",
     "spline20": "Оптимизированный сплайн, 20 узлов",
     "step_optimized": "Оптимизированная ступень",
@@ -105,6 +110,7 @@ PROFILE_LABELS = {
 
 PROFILE_STYLES = {
     "uniform": dict(color="0.25", ls=(0, (1, 2)), lw=1.5),
+    "th_optimized": dict(color="C1", ls="-", lw=1.8),
     "th_empirical": dict(color="C3", ls="-", lw=1.8),
     "spline20": dict(color="C4", ls="-.", lw=1.5),
     "step_optimized": dict(color="C0", ls="--", lw=1.5),
@@ -118,12 +124,12 @@ PROFILE_STYLES = {
 plt.rcParams.update(
     {
         "font.family": "Times New Roman",
-        "font.size": 12,
-        "axes.titlesize": 13,
-        "axes.labelsize": 13,
-        "legend.fontsize": 9.5,
-        "xtick.labelsize": 11,
-        "ytick.labelsize": 11,
+        "font.size": 14,
+        "axes.titlesize": 15,
+        "axes.labelsize": 15,
+        "legend.fontsize": 11.5,
+        "xtick.labelsize": 13,
+        "ytick.labelsize": 13,
         "mathtext.fontset": "stix",
         "svg.fonttype": "none",
     }
@@ -226,6 +232,7 @@ def load_fixed_parameters(kernel_hash):
         BEST_SUMMARY_JSON,
         SWEEP_CONFIG_JSON,
         STEP_SUMMARY_CSV,
+        TH_SUMMARY_CSV,
     )
     missing = [str(path) for path in required_paths if not path.exists()]
     if missing:
@@ -276,6 +283,55 @@ def load_fixed_parameters(kernel_hash):
         sweep_config = json.load(stream)
     validate_configuration(sweep_config, kernel_hash)
 
+    th_table = pd.read_csv(TH_SUMMARY_CSV)
+    required_th_columns = {
+        "sigma_max",
+        "xi_c",
+        "delta",
+        "u_exit",
+        "tau_exit",
+        "steps",
+        "status",
+        "optimizer_success_any",
+        "at_xi_c_lower_bound",
+        "at_xi_c_upper_bound",
+        "at_delta_lower_bound",
+        "at_delta_upper_bound",
+    }
+    missing_th_columns = required_th_columns.difference(th_table.columns)
+    if missing_th_columns:
+        raise ValueError(
+            "В th_summary.csv отсутствуют столбцы: "
+            f"{sorted(missing_th_columns)}"
+        )
+    th_selected = th_table[
+        np.isclose(
+            th_table["sigma_max"].to_numpy(float),
+            SIGMA_MAX,
+            rtol=0.0,
+            atol=1.0e-12,
+        )
+    ]
+    if len(th_selected) != 1:
+        raise RuntimeError(
+            f"Для sigma_max={SIGMA_MAX:g} ожидалась одна строка th-профиля, "
+            f"найдено {len(th_selected)}."
+        )
+    th_row = th_selected.iloc[0]
+    if str(th_row["status"]).strip().lower() != "ok":
+        raise RuntimeError(
+            f"Результат оптимизации th-профиля: {th_row['status']!r}."
+        )
+    if not csv_boolean(th_row["optimizer_success_any"]):
+        raise RuntimeError("Оптимизатор th-профиля не сообщил об успешном завершении.")
+    if (
+        csv_boolean(th_row["at_xi_c_lower_bound"])
+        or csv_boolean(th_row["at_xi_c_upper_bound"])
+        or csv_boolean(th_row["at_delta_lower_bound"])
+        or csv_boolean(th_row["at_delta_upper_bound"])
+    ):
+        raise RuntimeError("Оптимум th-профиля находится на границе поиска.")
+
     step_table = pd.read_csv(STEP_SUMMARY_CSV)
     required_step_columns = {
         "sigma_max",
@@ -320,9 +376,15 @@ def load_fixed_parameters(kernel_hash):
         "spline_log10_raw_knots": knots[
             "x_k_log10_p_raw"
         ].to_numpy(float),
+        "th_optimized_xi_c": float(th_row["xi_c"]),
+        "th_optimized_delta": float(th_row["delta"]),
+        "th_optimized_u_exit_reference": float(th_row["u_exit"]),
+        "th_optimized_tau_exit_reference": float(th_row["tau_exit"]),
+        "th_optimized_steps_reference": int(th_row["steps"]),
         "step_optimized_xi_s": float(row["xi_s"]),
         "step_optimized_sigma_low_reference": float(row["sigma_low"]),
         "source_spline_knots": str(BEST_KNOTS_CSV),
+        "source_th_summary": str(TH_SUMMARY_CSV),
         "source_step_summary": str(STEP_SUMMARY_CSV),
     }
 
@@ -509,6 +571,11 @@ def build_profiles(n_cells, fixed):
 
     profiles = {}
     profiles["uniform"] = make_uniform_profile(n_cells, 1.0, 1.0)
+    profiles["th_optimized"] = make_th_profile(
+        n_cells,
+        fixed["th_optimized_xi_c"],
+        fixed["th_optimized_delta"],
+    )
     profiles["th_empirical"] = make_th_profile(n_cells, xi_c, delta)
     profiles["spline20"] = make_spline_profile(n_cells, fixed)
     profiles["step_optimized"] = make_step_profile(
@@ -698,11 +765,50 @@ def add_convergence_columns(results, finest_n):
     table["u_over_uniform_same_N"] = (
         table["u_exit"] / table["u_uniform_same_N"]
     )
+
+    # КПД по формуле eta = (gamma - 1) * u_p^2 / 2.
+    # Относительный КПД нормируется на однородный базовый случай
+    # на той же расчётной сетке N.
+    table["eta"] = 0.5 * (GAMMA - 1.0) * table["u_exit"] ** 2
+    table["eta_uniform_same_N"] = (
+        0.5 * (GAMMA - 1.0) * table["u_uniform_same_N"] ** 2
+    )
+    table["eta_over_uniform_same_N"] = (
+        table["eta"] / table["eta_uniform_same_N"]
+    )
+    table["eta_percent"] = 100.0 * table["eta"]
+    table["eta_gain_percent"] = 100.0 * (table["eta_over_uniform_same_N"] - 1.0)
     order = {name: index for index, name in enumerate(PROFILE_ORDER)}
     table["profile_order"] = table["profile"].map(order)
     table.sort_values(["profile_order", "N"], inplace=True)
     table.drop(columns=["profile_order"], inplace=True)
     return table
+
+
+
+def save_report_table(result_table, finest_n, output_dir):
+    """Таблица для РПЗ: КПД и прирост КПД в процентах."""
+    labels = {
+        "uniform": "Однородный (базовый)",
+        "th_optimized": "Оптимизированный профиль th",
+        "th_empirical": "Эмпирическая формула на основе th",
+        "spline20": "Сплайн, 20 узлов",
+        "step_optimized": "Кусочно-постоянный оптимизированный",
+        "short_receiver": "Однородный, укороченный ресивер",
+    }
+    rows = result_table.loc[result_table["N"] == finest_n].set_index("profile")
+    rows = rows.loc[list(PROFILE_ORDER)]
+    report = pd.DataFrame({
+        "Профиль": [labels[key] for key in rows.index],
+        "u_p": rows["u_exit"].to_numpy(),
+        "u_p/u_p0": rows["u_over_uniform_same_N"].to_numpy(),
+        "eta, %": rows["eta_percent"].to_numpy(),
+        "(eta-eta0)/eta0, %": rows["eta_gain_percent"].to_numpy(),
+    })
+    report.to_csv(output_dir / "report_table.csv", index=False,
+                  sep=";", decimal=",", float_format="%.6f", encoding="utf-8-sig")
+    print(f"\nТаблица для РПЗ: N={finest_n}, sigma_max={SIGMA_MAX:g}")
+    print(report.to_string(index=False, float_format=lambda x: f"{x:.6f}".replace(".", ",")))
 
 
 # ---------------------------------------------------------------------------
@@ -743,6 +849,7 @@ def make_final_comparison_figure(
 
     plotted_profiles = (
         "uniform",
+        "th_optimized",
         "th_empirical",
         "spline20",
         "step_optimized",
@@ -777,7 +884,7 @@ def make_final_comparison_figure(
     axis_profile.set_xlabel(r"$\xi$")
     axis_profile.set_ylabel(r"$\sigma$")
     axis_profile.set_title("а) Начальные профили давления")
-    axis_profile.legend(loc="upper right", fontsize=12.0)
+    axis_profile.legend(loc="upper right", fontsize=14.0)
     format_axis(axis_profile)
 
     relative_axis = axis_velocity.twinx()
@@ -794,7 +901,7 @@ def make_final_comparison_figure(
         "б) Скорость поршня "
         f"($N={finest_n}$; $u_0={decimal_math(uniform_speed, 4)}$)"
     )
-    axis_velocity.legend(loc="lower right", fontsize=12.0)
+    axis_velocity.legend(loc="lower right", fontsize=14.0)
     format_axis(axis_velocity)
     relative_axis.yaxis.set_major_formatter(COMMA_FORMATTER)
 
@@ -839,7 +946,7 @@ def make_grid_convergence_figure(result_table, grids, output_dir):
     )
     axis_error.set_title("Сеточная сходимость: отклонение от результата при максимальном N")
     axis_error.set_xticks(grids)
-    axis_error.legend(loc="best", fontsize=8.5, ncol=2)
+    axis_error.legend(loc="best", fontsize=10.5, ncol=2)
     format_axis(axis_error)
 
     figure.tight_layout()
@@ -925,10 +1032,17 @@ def main():
         "grids": grids,
         "sigma_max": SIGMA_MAX,
         "empirical_th": {
-            "xi_c_formula": "0.9250928008610432 / sigma_max",
+            "xi_c_formula": "0.921899660172 / sigma_max; 3 <= sigma_max <= 15",
             "xi_c": xi_c,
             "delta_formula": "0.002 + 0.039 / 4 ** (sigma_max - 3)",
             "delta": delta,
+        },
+        "th_optimized": {
+            "source": fixed["source_th_summary"],
+            "source_grid_N": 500,
+            "xi_c": fixed["th_optimized_xi_c"],
+            "delta": fixed["th_optimized_delta"],
+            "u_exit_reference_N500": fixed["th_optimized_u_exit_reference"],
         },
         "step_optimized": {
             "xi_s": fixed["step_optimized_xi_s"],
@@ -955,6 +1069,7 @@ def main():
         "kernel_path": str(kernel_path),
         "kernel_sha256": kernel_hash,
         "source_spline_knots": fixed["source_spline_knots"],
+        "source_th_summary": fixed["source_th_summary"],
         "source_step_summary": fixed["source_step_summary"],
     }
     atomic_json(configuration, output_dir / "config.json")
@@ -969,7 +1084,10 @@ def main():
     }
     existing = [
         row for row in existing
-        if result_key(row["profile"], row["N"]) in requested_keys
+        if (
+            result_key(row["profile"], row["N"]) in requested_keys
+            and row["profile"] not in {"th_empirical", "th_optimized"}
+        )
     ]
     completed = {
         result_key(row["profile"], row["N"])
@@ -991,7 +1109,15 @@ def main():
     print("=" * 86)
     print("Окончательное сравнение профилей")
     print(f"Сетки: {grids}; выходная координата xi_p={XI_EXIT:g}")
-    print(f"xi_c(th)={xi_c:.12g}; delta(th)={delta:.12g}")
+    print(
+        "Эмпирический th: "
+        f"xi_c={xi_c:.12g}; delta={delta:.12g}"
+    )
+    print(
+        "Оптимизированный th из свипа N=500: "
+        f"xi_c={fixed['th_optimized_xi_c']:.12g}; "
+        f"delta={fixed['th_optimized_delta']:.12g}"
+    )
     print(
         "Оптимизированная ступень: "
         f"xi_s={fixed['step_optimized_xi_s']:.12g}"
@@ -1041,6 +1167,20 @@ def main():
             keep_history=needs_history,
         )
         history = result.pop("history")
+
+        if profile_id == "th_optimized" and n_cells == 500:
+            if not np.isclose(
+                result["u_exit"],
+                fixed["th_optimized_u_exit_reference"],
+                rtol=1.0e-11,
+                atol=1.0e-11,
+            ):
+                raise RuntimeError(
+                    "Пересчёт оптимизированного th-профиля при N=500 не "
+                    "воспроизводит th_summary.csv: "
+                    f"ожидалось {fixed['th_optimized_u_exit_reference']:.17g}, "
+                    f"получено {result['u_exit']:.17g}."
+                )
 
         results = [
             row for row in results
@@ -1100,20 +1240,23 @@ def main():
         output_dir,
     )
 
-    print("\n" + "=" * 102)
+    print("\n" + "=" * 132)
     print(
         f"{'Профиль':<24} {'N':>6} {'u_exit':>14} {'tau_exit':>14} "
-        f"{'к Nmax, %':>12} {'u/u0':>12}"
+        f"{'к Nmax, %':>12} {'u/u0':>12} {'eta, %':>14} {'d_eta, %':>12}"
     )
-    print("-" * 102)
+    print("-" * 132)
     for _, row in result_table.iterrows():
         print(
             f"{row['profile']:<24} {int(row['N']):>6d} "
             f"{row['u_exit']:>14.9f} {row['tau_exit']:>14.9f} "
             f"{row['relative_to_finest_percent']:>12.6f} "
-            f"{row['u_over_uniform_same_N']:>12.8f}"
+            f"{row['u_over_uniform_same_N']:>12.8f} "
+            f"{row['eta_percent']:>14.6f} "
+            f"{row['eta_gain_percent']:>12.6f}"
         )
-    print("=" * 102)
+    print("=" * 132)
+    save_report_table(result_table, finest_n, output_dir)
     print(f"Результаты сохранены в: {output_dir}")
     return 0
 
