@@ -74,12 +74,12 @@ plt.rcParams.update(
     {
         "text.usetex": False,
         "font.family": "Times New Roman",
-        "font.size": 12,
-        "axes.titlesize": 13,
-        "axes.labelsize": 13,
-        "legend.fontsize": 14.0,
-        "xtick.labelsize": 11,
-        "ytick.labelsize": 11,
+        "font.size": 15,
+        "axes.titlesize": 15,
+        "axes.labelsize": 15,
+        "legend.fontsize": 16.0,
+        "xtick.labelsize": 14,
+        "ytick.labelsize": 14,
         "mathtext.fontset": "stix",
         "axes.unicode_minus": True,
         "svg.fonttype": "none",
@@ -498,7 +498,7 @@ def plot_figure3(nonuniform, uniform):
     axes[0].set_xlim(0.0, nonuniform["tau_exit"])
     axes[0].set_ylim(bottom=0.0)
     axes[0].grid(True, ls=":", alpha=0.75)
-    axes[0].legend(fontsize=14.0)
+    axes[0].legend(fontsize=16.0)
     format_axis(axes[0])
 
     axes[1].plot(
@@ -523,7 +523,7 @@ def plot_figure3(nonuniform, uniform):
     axes[1].set_xlim(0.0, max(nonuniform["tau_exit"], uniform["tau_exit"]))
     axes[1].set_ylim(bottom=0.0)
     axes[1].grid(True, ls=":", alpha=0.75)
-    axes[1].legend(fontsize=14.0)
+    axes[1].legend(fontsize=16.0)
     format_axis(axes[1])
 
     save_figure(fig, OUT_DIR / "figure3_article_comparison")
@@ -577,7 +577,7 @@ def plot_figure4(nonuniform):
         ax.set_xlabel(r"$\xi$")
         ax.set_ylabel(r"$\tau$")
         ax.set_title(title)
-        ax.legend(loc="upper left", fontsize=14.0)
+        ax.legend(loc="upper left", fontsize=16.0)
         format_axis(ax)
 
     save_figure(fig, OUT_DIR / "figure4_wave_diagrams")
