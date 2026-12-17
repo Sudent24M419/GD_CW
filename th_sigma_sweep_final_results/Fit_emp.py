@@ -3,7 +3,7 @@
 Скрипт использует итоговую таблицу дискретной оптимизации профилей th.
 Аппроксимируемые зависимости:
 
-    xi_c = a / sigma_max,                         2 <= sigma_max <= 15;
+    xi_c = a / sigma_max,                         3 <= sigma_max <= 15;
     delta = 0.002 + 0.039 / 4**(sigma_max - 3),   3 <= sigma_max <= 15.
 
 Для обеих зависимостей сохраняются отдельные SVG-графики с линейными осями.
@@ -39,6 +39,7 @@ def approximation_metrics(
 ) -> dict[str, float]:
     """Возвращает показатели качества аппроксимации."""
     residuals = values - fitted
+    relative_errors_percent = 100.0 * np.abs(residuals / values)
     sse = float(np.sum(residuals**2))
     sst = float(np.sum((values - np.mean(values)) ** 2))
     count = len(values)
@@ -46,9 +47,8 @@ def approximation_metrics(
     r_squared = 1.0 - sse / sst if sst > 0.0 else np.nan
     rmse = float(np.sqrt(sse / count))
     max_absolute_error = float(np.max(np.abs(residuals)))
-    max_relative_error = float(
-        100.0 * np.max(np.abs(residuals / values))
-    )
+    max_relative_error = float(np.max(relative_errors_percent))
+    mean_relative_error = float(np.mean(relative_errors_percent))
     aic = float(count * np.log(sse / count) + 2 * parameter_count)
 
     if count > parameter_count + 1:
@@ -65,6 +65,7 @@ def approximation_metrics(
         "rmse": rmse,
         "max_absolute_error": max_absolute_error,
         "max_relative_error_percent": max_relative_error,
+        "mean_relative_error_percent": mean_relative_error,
         "aic": aic,
         "aicc": aicc,
     }
@@ -266,10 +267,10 @@ def save_plot_xi_c(
         output_path: Path,
 ) -> None:
     """Сохраняет линейный SVG-график аппроксимации xi_c."""
-    used = table["sigma_max"].between(2.0, 15.0)
+    used = table["sigma_max"].between(3.0, 15.0)
     sigma = table.loc[used, "sigma_max"].to_numpy(float)
     xi_c = table.loc[used, "th_xi_c"].to_numpy(float)
-    dense_sigma = np.linspace(2.0, 15.0, 600)
+    dense_sigma = np.linspace(3.0, 15.0, 600)
     dense_xi_c = coefficient / dense_sigma
     coefficient_text = fixed_comma_formatter(coefficient, 6)
 
@@ -288,7 +289,7 @@ def save_plot_xi_c(
             f'= {coefficient_text} / σ'
             '<tspan baseline-shift="sub" font-size="16">max</tspan>'
         ),
-        x_min=2.0,
+        x_min=3.0,
         x_max=15.0,
         y_min=0.0,
         y_max=0.5,
@@ -361,7 +362,7 @@ def main() -> None:
         )
 
     table = table.sort_values("sigma_max").reset_index(drop=True)
-    xi_selection = table["sigma_max"].between(2.0, 15.0)
+    xi_selection = table["sigma_max"].between(3.0, 15.0)
     delta_selection = table["sigma_max"].between(3.0, 15.0)
 
     sigma_xi = table.loc[xi_selection, "sigma_max"].to_numpy(float)
@@ -375,11 +376,17 @@ def main() -> None:
     arguments.out_dir.mkdir(parents=True, exist_ok=True)
 
     result_table = table.copy()
-    result_table["xi_c_fit"] = (
-        float(xi_fit["coefficient_a"]) / result_table["sigma_max"]
+    result_table["xi_c_fit"] = np.where(
+        xi_selection,
+        float(xi_fit["coefficient_a"]) / result_table["sigma_max"],
+        np.nan,
     )
     result_table["xi_c_residual"] = (
         result_table["th_xi_c"] - result_table["xi_c_fit"]
+    )
+    result_table["xi_c_relative_error_percent"] = (
+        100.0
+        * np.abs(result_table["xi_c_residual"] / result_table["th_xi_c"])
     )
 
     delta_0 = float(delta_fit["delta_0"])
@@ -392,6 +399,10 @@ def main() -> None:
     )
     result_table["delta_residual"] = (
         result_table["th_delta"] - result_table["delta_fit"]
+    )
+    result_table["delta_relative_error_percent"] = (
+        100.0
+        * np.abs(result_table["delta_residual"] / result_table["th_delta"])
     )
     result_table.to_csv(
         arguments.out_dir / "empirical_fit_table.csv",
@@ -411,8 +422,9 @@ def main() -> None:
             ),
         },
         "xi_c": {
-            "range": [2.0, 15.0],
+            "range": [3.0, 15.0],
             "formula": "xi_c = a / sigma_max",
+            "fit_method": "ordinary least squares without an intercept",
             "coefficient_a": float(xi_fit["coefficient_a"]),
             **xi_fit["metrics"],
         },
@@ -450,11 +462,15 @@ def main() -> None:
     print("=" * 72)
     print(
         f"xi_c = {xi_fit['coefficient_a']:.12g} / sigma_max, "
-        "2 <= sigma_max <= 15"
+        "3 <= sigma_max <= 15"
     )
     print(
         f"R^2 = {xi_fit['metrics']['r_squared']:.8f}; "
-        f"RMSE = {xi_fit['metrics']['rmse']:.8e}"
+        f"RMSE = {xi_fit['metrics']['rmse']:.8e}; "
+        f"max relative error = "
+        f"{xi_fit['metrics']['max_relative_error_percent']:.6f} %; "
+        f"mean relative error = "
+        f"{xi_fit['metrics']['mean_relative_error_percent']:.6f} %"
     )
     print()
     print(
@@ -464,7 +480,11 @@ def main() -> None:
     )
     print(
         f"R^2 = {delta_fit['metrics']['r_squared']:.8f}; "
-        f"RMSE = {delta_fit['metrics']['rmse']:.8e}"
+        f"RMSE = {delta_fit['metrics']['rmse']:.8e}; "
+        f"max relative error = "
+        f"{delta_fit['metrics']['max_relative_error_percent']:.6f} %; "
+        f"mean relative error = "
+        f"{delta_fit['metrics']['mean_relative_error_percent']:.6f} %"
     )
     print()
     print(
